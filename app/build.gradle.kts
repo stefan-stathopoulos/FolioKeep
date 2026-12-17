@@ -138,3 +138,16 @@ dependencies {
   // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+val copyDebugApk = tasks.register<Copy>("copyDebugApk") {
+  description = "Copies the assembled debug APK to the root apk/ directory."
+  group = "build"
+  from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+  into(rootProject.layout.projectDirectory.dir("apk"))
+  rename { "FolioKeep-debug.apk" }
+}
+
+tasks.matching { it.name == "assembleDebug" }.configureEach {
+  finalizedBy(copyDebugApk)
+}
+
