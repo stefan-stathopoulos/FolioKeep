@@ -1,0 +1,6 @@
+{
+  "name": "FolioKeep",
+  "description": "A personal reading library, annotated quotes vault, and curated folio organizer with cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

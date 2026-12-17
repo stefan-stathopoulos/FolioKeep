@@ -1,0 +1,192 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidFolio(data) {
+      return data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 60 &&
+        data.description is string &&
+        data.description.size() <= 240 &&
+        data.accentColorHex is string &&
+        data.accentColorHex.matches('^#[0-9A-Fa-f]{6}$') &&
+        data.iconKey is string &&
+        data.iconKey in ['book', 'layers', 'compass', 'feather', 'bookmark', 'archive'] &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidEntry(data) {
+      return data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.folioId is string &&
+        data.folioId.size() <= 128 &&
+        (data.folioId == '' || isValidId(data.folioId)) &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 140 &&
+        data.author is string &&
+        data.author.size() >= 1 &&
+        data.author.size() <= 100 &&
+        data.format is string &&
+        data.format in ['BOOK', 'ESSAY', 'PAPER', 'ARTICLE'] &&
+        data.status is string &&
+        data.status in ['QUEUED', 'READING', 'FINISHED', 'ARCHIVED'] &&
+        data.currentPage is int &&
+        data.currentPage >= 0 &&
+        data.currentPage <= 50000 &&
+        data.totalPages is int &&
+        data.totalPages >= 0 &&
+        data.totalPages <= 50000 &&
+        (data.totalPages == 0 || data.currentPage <= data.totalPages) &&
+        data.rating is int &&
+        data.rating >= 0 &&
+        data.rating <= 5 &&
+        data.favorite is bool &&
+        data.notes is string &&
+        data.notes.size() <= 4000 &&
+        data.tags is list &&
+        data.tags.size() <= 8 &&
+        (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 32)) &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidExcerpt(data) {
+      return data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.entryId is string &&
+        isValidId(data.entryId) &&
+        data.entryTitle is string &&
+        data.entryTitle.size() >= 1 &&
+        data.entryTitle.size() <= 140 &&
+        data.quoteText is string &&
+        data.quoteText.size() >= 1 &&
+        data.quoteText.size() <= 2000 &&
+        data.reflection is string &&
+        data.reflection.size() <= 1000 &&
+        data.pageNumber is int &&
+        data.pageNumber >= 0 &&
+        data.pageNumber <= 50000 &&
+        data.pinned is bool &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      match /folios/{folioId} {
+        allow get: if isOwner(userId) && isValidId(folioId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(folioId) &&
+          incoming().keys().hasAll(['userId', 'name', 'description', 'accentColorHex', 'iconKey', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'description', 'accentColorHex', 'iconKey', 'createdAt', 'updatedAt']) &&
+          isValidFolio(incoming());
+        allow update: if isOwner(userId) &&
+          isValidId(folioId) &&
+          isValidFolio(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'accentColorHex', 'iconKey', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(folioId);
+      }
+
+      match /entries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(entryId) &&
+          incoming().keys().hasAll([
+            'userId', 'folioId', 'title', 'author', 'format', 'status',
+            'currentPage', 'totalPages', 'rating', 'favorite', 'notes', 'tags',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'folioId', 'title', 'author', 'format', 'status',
+            'currentPage', 'totalPages', 'rating', 'favorite', 'notes', 'tags',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidEntry(incoming()) &&
+          (incoming().folioId == '' || existsAfter(/databases/$(database)/documents/users/$(userId)/folios/$(incoming().folioId)));
+        allow update: if isOwner(userId) &&
+          isValidId(entryId) &&
+          isValidEntry(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['currentPage', 'status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['folioId', 'updatedAt']) ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'folioId', 'title', 'author', 'format', 'status',
+                'currentPage', 'totalPages', 'rating', 'favorite', 'notes', 'tags', 'updatedAt'
+              ]) &&
+              (incoming().folioId == '' || incoming().folioId == existing().folioId || existsAfter(/databases/$(database)/documents/users/$(userId)/folios/$(incoming().folioId)))
+            )
+          );
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      match /excerpts/{excerptId} {
+        allow get: if isOwner(userId) && isValidId(excerptId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(excerptId) &&
+          incoming().keys().hasAll([
+            'userId', 'entryId', 'entryTitle', 'quoteText', 'reflection',
+            'pageNumber', 'pinned', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'entryId', 'entryTitle', 'quoteText', 'reflection',
+            'pageNumber', 'pinned', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidExcerpt(incoming()) &&
+          existsAfter(/databases/$(database)/documents/users/$(userId)/entries/$(incoming().entryId));
+        allow update: if isOwner(userId) &&
+          isValidId(excerptId) &&
+          isValidExcerpt(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().entryId == existing().entryId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['entryTitle', 'quoteText', 'reflection', 'pageNumber', 'pinned', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(excerptId);
+      }
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "entities": {
+    "Folio": {
+      "title": "Folio",
+      "description": "A curated thematic collection or shelf organizing books, essays, and reading entries.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID." },
+        "name": { "type": "string", "description": "Folio display name (1..60 chars)." },
+        "description": { "type": "string", "description": "Short folio description (0..240 chars)." },
+        "accentColorHex": { "type": "string", "description": "Hex color for folio spine/badge." },
+        "iconKey": {
+          "type": "string",
+          "enum": ["book", "layers", "compass", "feather", "bookmark", "archive"],
+          "description": "Icon identifier for the folio."
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "name", "description", "accentColorHex", "iconKey", "createdAt", "updatedAt"]
+    },
+    "FolioEntry": {
+      "title": "FolioEntry",
+      "description": "A book, essay, paper, or article tracked in the user's FolioKeep library.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID." },
+        "folioId": { "type": "string", "description": "Parent Folio document ID or empty string if unfiled." },
+        "title": { "type": "string", "description": "Work title (1..140 chars)." },
+        "author": { "type": "string", "description": "Author or creator name (1..100 chars)." },
+        "format": { "type": "string", "enum": ["BOOK", "ESSAY", "PAPER", "ARTICLE"] },
+        "status": { "type": "string", "enum": ["QUEUED", "READING", "FINISHED", "ARCHIVED"] },
+        "currentPage": { "type": "integer", "description": "Current reading page (0..50000)." },
+        "totalPages": { "type": "integer", "description": "Total pages (0..50000)." },
+        "rating": { "type": "integer", "description": "Personal rating 0..5." },
+        "favorite": { "type": "boolean", "description": "Whether the entry is starred." },
+        "notes": { "type": "string", "description": "Personal reading notes (0..4000 chars)." },
+        "tags": { "type": "array", "description": "Up to 8 short topic tags." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId", "folioId", "title", "author", "format", "status",
+        "currentPage", "totalPages", "rating", "favorite", "notes", "tags",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Excerpt": {
+      "title": "Excerpt",
+      "description": "An annotated quote or passage linked to a FolioEntry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID." },
+        "entryId": { "type": "string", "description": "Linked FolioEntry document ID." },
+        "entryTitle": { "type": "string", "description": "Denormalized entry title for vault browsing." },
+        "quoteText": { "type": "string", "description": "Highlighted quote or passage (1..2000 chars)." },
+        "reflection": { "type": "string", "description": "Personal margin reflection (0..1000 chars)." },
+        "pageNumber": { "type": "integer", "description": "Page reference (0..50000)." },
+        "pinned": { "type": "boolean", "description": "Whether pinned to top of highlights." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId", "entryId", "entryTitle", "quoteText", "reflection",
+        "pageNumber", "pinned", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/folios/{folioId}": {
+      "schema": { "$ref": "#/entities/Folio" },
+      "description": "User-owned curated folios."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/FolioEntry" },
+      "description": "User-owned books, essays, papers, and articles."
+    },
+    "/users/{userId}/excerpts/{excerptId}": {
+      "schema": { "$ref": "#/entities/Excerpt" },
+      "description": "User-owned saved quotes and marginalia notes."
+    }
+  }
+}
